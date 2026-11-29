@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Brake Lights — a highway-driving PVT</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div id="stage">
+      <canvas id="scene"></canvas>
+
+      <div id="hud" hidden>
+        <div class="hud-group hud-left">
+          <div><span class="label">Time left</span><span id="hud-time" class="value">03:00</span></div>
+          <div><span class="label">Trials</span><span id="hud-trials" class="value">0</span></div>
+        </div>
+        <div class="hud-group hud-right">
+          <div><span class="label">Last reaction</span><span id="hud-rt" class="value">—</span></div>
+          <div><span class="label">Stopping gap</span><span id="hud-gap" class="value">—</span></div>
+          <div><span class="label">Safe-braking streak</span><span id="hud-streak" class="value">0</span></div>
+          <div><span class="label">Safety score</span><span id="hud-score" class="value">0</span></div>
+        </div>
+      </div>
+
+      <div id="hud-practice" hidden></div>
+      <div id="feedback" aria-live="polite"><div class="fb-label"></div><div class="fb-detail"></div></div>
+      <div id="countdown" hidden></div>
+
+      <section id="title" class="overlay">
+        <div class="panel">
+          <h1>Brake Lights</h1>
+          <p class="tagline">A 3-minute reaction test on the night highway</p>
+          <div class="demo">
+            <canvas id="demo" role="img"
+              aria-label="The car ahead, first with its brake lights off, then with them on"></canvas>
+            <kbd class="spacebar">SPACE</kbd>
+          </div>
+          <ul class="rules">
+            <li>Brake lights on → press SPACE</li>
+            <li>Don't press early</li>
+            <li>Slower reaction = shorter stopping distance</li>
+          </ul>
+          <p class="start">Press <kbd>SPACE</kbd> to <span id="start-action">start practice</span></p>
+          <p class="secondary">
+            <span id="skip-hint"><kbd>S</kbd> skip practice ·</span>
+            <button id="btn-sound" type="button" aria-pressed="true">Sound: ON</button>
+          </p>
+          <p id="param-notice" class="notice" hidden></p>
+        </div>
+      </section>
+
+      <section id="ready" class="overlay" hidden>
+        <div class="panel">
+          <h2>Ready?</h2>
+          <p>The real drive lasts <span id="ready-duration">3 minutes</span>.</p>
+          <p class="start">Press <kbd>SPACE</kbd> to start</p>
+        </div>
+      </section>
+
+      <section id="paused" class="overlay" hidden>
+        <div class="panel">
+          <h2>Paused</h2>
+          <p class="start">Press <kbd>SPACE</kbd> to continue</p>
+        </div>
+      </section>
+
+      <pre id="debug" hidden></pre>
+    </div>
+
+    <main id="summary" hidden></main>
+
+    <noscript>This game needs JavaScript.</noscript>
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>
