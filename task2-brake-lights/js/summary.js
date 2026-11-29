@@ -1,6 +1,7 @@
 // Summary screen: statistics tables, RT timeline chart (Canvas, no libraries), exports.
 
-import { computeMetrics, isFalseStart, TYPES, LAPSE_MS } from './metrics.js';
+import { computeMetrics, isiBinDiagnostics, isFalseStart, TYPES, LAPSE_MS } from './metrics.js';
+import { FEEDBACK_MS } from './trial.js';
 import { PHYSICS, gameStats, finalGap, speedMs } from './physics.js';
 
 const CHART_MAX_MS = 1000; // fixed y-axis; slower responses are pinned to the top edge
@@ -50,6 +51,7 @@ export function buildSummaryJson(records, cfg, sessionMs, nonDefault) {
       isi_min_ms: cfg.isiMin,
       isi_max_ms: cfg.isiMax,
       timeout_ms: cfg.timeout,
+      feedback_ms: cfg.feedbackMs ?? FEEDBACK_MS,
       default_settings: !nonDefault,
     },
     session_time_ms: Math.round(sessionMs),
@@ -81,6 +83,11 @@ export function buildSummaryJson(records, cfg, sessionMs, nonDefault) {
       slowest_10pct_mean_speed_per_s: m.slowest10,
       mean_rt_ms: m.meanRt,
       median_rt_ms: m.medianRt,
+    },
+    // Diagnostic, not part of the 7 metrics: RT should not depend on the drawn ISI.
+    diagnostics: {
+      note: 'RT by drawn ISI over responded trials (valid + lapses).',
+      rt_by_isi_bin: isiBinDiagnostics(records),
     },
   };
 }

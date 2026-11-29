@@ -58,9 +58,14 @@ up `speed × reaction time` closer to the car ahead. The game animates that and 
 
 ![Feedback: "Safe stop · 405 ms · 11.3 m before braking · stopped 5.4 m behind"](docs/screenshots/05-feedback.png)
 
-The scene is back to normal within 1 s, before the next brake light can appear. The stopping
-distance, streak and safety score are game feel only; they never affect how reaction time is
-measured or classified.
+Every trial — response, crash, or false start — is followed by a fixed **1000 ms feedback phase**
+in which the animation and the text play out. Only when it ends does the next random 1000–3000 ms
+wait begin, always from the same calm scene, so a short wait never overlaps the previous trial's
+feedback. Pressing `Space` during the feedback phase is simply ignored (it is not a false start).
+Expect about 50–60 trials in a 3-minute drive.
+
+The stopping distance, streak and safety score are game feel only; they never affect how reaction
+time is measured or classified.
 
 **6. Summary.** After 3 minutes of session time the drive ends on the summary screen.
 
@@ -121,8 +126,8 @@ Both exports contain the real session only — never practice trials.
 |---|---|
 | `trial` | 1-based index; every record counts, including false starts |
 | `type` | `valid`, `lapse`, `false_start_wait`, `false_start_anticipation`, `aborted` |
-| `isi_ms` | the ISI that was drawn (1000–3000) |
-| `isi_actual_ms` | measured onset − ISI start; empty for `false_start_wait` |
+| `isi_ms` | the ISI that was drawn (1000–3000); it starts when the feedback phase ends |
+| `isi_actual_ms` | measured onset − start of the wait; empty for `false_start_wait` |
 | `rt_ms` | reaction time; empty for `false_start_wait` and `aborted`; 3000 for a timeout |
 | `timed_out` | `true` if there was no response before the timeout |
 | `session_time_ms` | session time when the trial resolved |
@@ -132,13 +137,17 @@ Both exports contain the real session only — never practice trials.
 | Field | Contents |
 |---|---|
 | `task`, `finished_at` | task name, ISO timestamp |
-| `config` | `duration_s`, `isi_min_ms`, `isi_max_ms`, `timeout_ms`, `default_settings` |
+| `config` | `duration_s`, `isi_min_ms`, `isi_max_ms`, `timeout_ms`, `feedback_ms`, `default_settings` |
 | `session_time_ms` | session time at the end of the run |
 | `trials` | `total`, `valid`, `errors`, `false_starts`, `lapses`, `aborted`, `responded_n` |
 | `game_stats` | `speed_kmh`, `speed_m_per_s`, `baseline_gap_m`, `mean_stopping_gap_m`, `crashes`, `note` |
 | `metrics` | `mean_speed_per_s`, `mean_speed_excl_lapses_per_s`, `speed_range_10_90_per_s`, `false_start_rate_pct`, `lapses`, `lapse_pct`, `fastest_10pct_mean_speed_per_s`, `slowest_10pct_mean_speed_per_s`, `mean_rt_ms`, `median_rt_ms` |
 
-Metrics that are undefined (no responded trials) are `null`.
+| `diagnostics.rt_by_isi_bin` | for each drawn-ISI bin `[1000,1500)`, `[1500,2000)`, `[2000,2500)`, `[2500,3000]`: `n`, `mean_rt_ms`, `median_rt_ms`, `lapses` over responded trials |
+
+The diagnostics block is a validity check, not one of the 7 metrics: reaction time should not
+depend on how long the wait was. Values that are undefined (no responded trials, an empty bin)
+are `null`.
 
 ## Configuration
 
@@ -151,7 +160,7 @@ flagged on the instruction and summary screens.
 | `isiMin` / `isiMax` | `1000` / `3000` | inter-stimulus interval range, ms |
 | `timeout` | `3000` | response deadline, ms |
 | `practice` | `1` | `practice=0` skips the practice phase |
-| `debug` | off | `debug=1` shows FPS, state, drawn/actual ISI, scene gap/speed and raw timestamps |
+| `debug` | off | `debug=1` shows FPS, state, drawn/actual ISI, `ignored_presses`, scene gap/speed and raw timestamps |
 
 Example: `http://localhost:8000/?duration=20&practice=0&debug=1`
 
@@ -163,9 +172,10 @@ No dependencies, just Node:
 
 ```
 node tests/metrics.test.mjs    # the 7 metrics, checked against the Task 1 PsyToolkit data
-node tests/trial.test.mjs      # state machine and timing rules, driven by a fake clock
+node tests/trial.test.mjs      # state machine, feedback phase and timing, on a fake clock
 node tests/physics.test.mjs    # stopping-distance model (final gap = g0 − v·RT)
 node tests/practice.test.mjs   # practice trials never reach metrics or exports
+node tests/crosscheck.test.mjs # Task 1 raw data: JS metrics == Python results, value by value
 ```
 
 ## Project structure
@@ -182,15 +192,18 @@ js/render.js          canvas scene, instruction picture, HUD
 js/summary.js         summary tables, timeline chart, CSV / JSON export
 js/audio.js           Web Audio engine hum and feedback sounds
 tests/                dependency-free Node tests
+SPEC.md               full specification
 docs/screenshots/     images used in this README
 ```
 
-The full specification is in [`../SPEC.md`](../SPEC.md).
+The full specification is in [`SPEC.md`](SPEC.md). Task 1 (the PVT-B baseline analysis this game's
+metrics are checked against) is in [`../task1-pvtb-analysis/`](../task1-pvtb-analysis/README.md).
 
 ### Timing notes
 
 - One clock everywhere: `performance.now()`, the same timebase as `KeyboardEvent.timeStamp`.
 - Onset time is taken right after the first frame with the brake lights on has been drawn.
+- After every trial there is a fixed 1000 ms feedback phase; the ISI starts at its exact end.
 - The ISI is a deadline on that clock, checked once per frame — not a frame count — so dropped
   frames don't accumulate. Each record stores both the drawn and the measured ISI.
 - Animations are pure functions of elapsed time and never delay the state machine.

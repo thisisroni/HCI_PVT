@@ -1,6 +1,8 @@
 // Run: node tests/metrics.test.mjs   (no dependencies)
 import assert from 'node:assert/strict';
-import { computeMetrics, recordsFromRts, classifyRt, percentile } from '../js/metrics.js';
+import {
+  computeMetrics, recordsFromRts, classifyRt, percentile, isiBinDiagnostics,
+} from '../js/metrics.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -130,6 +132,21 @@ test('percentile uses linear interpolation (NumPy default / R type 7)', () => {
   near(percentile([1, 2, 3, 4], 0.1), 1.3, 'P10');
   near(percentile([1, 2, 3, 4], 0.9), 3.7, 'P90');
   near(percentile([4, 1, 3, 2], 0.5), 2.5, 'median, unsorted input');
+});
+
+test('ISI-bin diagnostic: half-open bins, last bin includes 3000, responded trials only', () => {
+  const rec = (isi, rt, type) => ({ isi_ms: isi, rt_ms: rt, type });
+  const bins = isiBinDiagnostics([
+    rec(1000, 300, 'valid'), rec(1499, 500, 'lapse'), rec(1500, 400, 'valid'),
+    rec(2999, 320, 'valid'), rec(3000, 340, 'valid'),
+    rec(1200, null, 'false_start_wait'), rec(1300, 50, 'false_start_anticipation'),
+    rec(1400, null, 'aborted'),
+  ]);
+  assert.deepEqual(bins.map((b) => b.n), [2, 1, 0, 2]);
+  assert.deepEqual(bins.map((b) => b.lapses), [1, 0, 0, 0]);
+  near(bins[0].mean_rt_ms, 400, 'bin 1 mean');
+  near(bins[3].median_rt_ms, 330, 'bin 4 median');
+  assert.equal(bins[2].mean_rt_ms, null);
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

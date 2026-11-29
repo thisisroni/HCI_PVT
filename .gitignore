@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Node / OS
+node_modules/
+.DS_Store
+
+# Submission archives are built by make_zip.sh, never committed
+*.zip
+
+# Photos and recordings of the participant and demo videos must never be committed.
+*.mp4
+*.mov
+*.m4v
+*.avi
+*.webm
+*.heic
+*.jpg
+*.jpeg
+# ...except README screenshots of the game itself.
+!**/docs/screenshots/*.jpg
+!**/docs/screenshots/*.jpeg
