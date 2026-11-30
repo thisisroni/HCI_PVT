@@ -260,8 +260,10 @@ function eventTime(e) {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyS' && screen === 'title' && practiceEnabled && !e.repeat) {
-    startCountdown(eventTime(e)); // skip practice
+  if (e.code === 'KeyS' && !e.repeat) {
+    // Skip practice: from the instructions, or at any point during the practice itself.
+    const inPractice = phase === 'practice' && (screen === 'practice' || screen === 'ending');
+    if ((screen === 'title' && practiceEnabled) || inPractice) startCountdown(eventTime(e));
     return;
   }
   if (e.code !== 'Space') return;

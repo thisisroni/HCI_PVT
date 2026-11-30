@@ -49,6 +49,8 @@ UI language: **English**.
 - A persistent "PRACTICE n/3" label is shown in the HUD.
 - Practice trials are NOT counted in session time, metrics, summary, or CSV/JSON exports. They are
   kept only in a separate in-memory array, tagged `phase = "practice"`.
+- S skips the practice, either from the instruction screen or at any point during the practice
+  (the HUD shows a small "S to skip" hint under the label); it goes straight to the countdown.
 - `?practice=0` skips the phase (development use).
 
 ## 4. Trial state machine

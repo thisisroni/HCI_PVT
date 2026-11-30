@@ -25,7 +25,8 @@ keyboard. No build step, no dependencies, works offline.
 ## How to play
 
 **1. Instructions.** The picture shows the stimulus exactly as it appears in the game: the car
-ahead with brake lights off, then on. Press `Space` to start the practice, or `S` to skip it.
+ahead with brake lights off, then on. Press `Space` to start the practice, or `S` to skip it
+(`S` also skips the rest of the practice at any point during it).
 The sound toggle is here too (default ON).
 
 ![Instruction screen: the lead car with brake lights off and on, a SPACE key, and three rules](docs/screenshots/01-instructions.png)

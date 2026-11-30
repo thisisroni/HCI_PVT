@@ -546,3 +546,16 @@ details summary {
   background: rgb(0 0 0 / 0.45);
   pointer-events: none;
 }
+
+#hud-practice::after {
+  content: "S to skip";
+  position: absolute;
+  top: calc(100% + 0.5em);
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
