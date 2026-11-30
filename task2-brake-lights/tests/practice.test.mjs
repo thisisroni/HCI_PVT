@@ -1,7 +1,7 @@
 // Run: node tests/practice.test.mjs   (no dependencies)
 // Practice trials must never reach the metrics or the exports.
 import assert from 'node:assert/strict';
-import { TrialMachine } from '../js/trial.js';
+import { TrialMachine, FEEDBACK_MS } from '../js/trial.js';
 import { SessionLog, PRACTICE_TRIALS } from '../js/session.js';
 import { computeMetrics } from '../js/metrics.js';
 import { gameStats } from '../js/physics.js';
@@ -124,6 +124,38 @@ test('practice trials never appear in the JSON summary', () => {
   assert.equal(json.metrics.mean_rt_ms, 250);
   assert.equal(json.game_stats.crashes, 0);
   assert.ok(!JSON.stringify(json).includes('practice'));
+});
+
+test('practice has the same FEEDBACK phase, and ends only after the last one finishes', () => {
+  const m = new TrialMachine({ ...CFG, durationMs: Infinity, trialLimit: 3 }, { rng: () => 0 });
+  m.start(0);
+  let t = 0;
+  for (let i = 0; i < 3; i++) {
+    t = runToStimulus(m, t);
+    t = m.onsetTs + 300;
+    m.press(t);
+    assert.equal(m.state, 'feedback');
+  }
+  m.press(t + 500); // ignored
+  m.update(t + FEEDBACK_MS - 1);
+  assert.equal(m.state, 'feedback');
+  m.update(t + FEEDBACK_MS);
+  assert.equal(m.state, 'done');
+  assert.equal(m.records.length, 3);
+});
+
+test('the JSON summary carries feedback_ms and the per-ISI-bin diagnostic, session only', () => {
+  const { log, session } = playFlow();
+  const json = buildSummaryJson(log.session, CFG, session.endSessionTime, '');
+  assert.equal(json.config.feedback_ms, 1000);
+  const bins = json.diagnostics.rt_by_isi_bin;
+  assert.deepEqual(bins.map((b) => b.bin), ['[1000,1500)', '[1500,2000)', '[2000,2500)', '[2500,3000]']);
+  assert.equal(bins.reduce((n, b) => n + b.n, 0), log.session.length);
+  assert.equal(bins[2].n, log.session.length); // rng 0.5 -> every ISI is 2000 ms
+  assert.equal(bins[2].mean_rt_ms, 250);
+  assert.equal(bins[2].median_rt_ms, 250);
+  assert.equal(bins[2].lapses, 0);
+  assert.equal(bins[0].mean_rt_ms, null); // empty bin: no division by zero
 });
 
 test('a new game clears the previous practice and session records', () => {

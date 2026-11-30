@@ -76,7 +76,7 @@ let streak = 0;
 let score = 0;
 
 const COUNTDOWN_MS = 3000;
-const END_DELAY_MS = 1000; // let the last feedback and outcome animation finish
+const END_DELAY_MS = 300; // brief beat before the next screen (feedback has already finished)
 
 const isRunning = () => screen === 'practice' || screen === 'playing';
 
@@ -151,6 +151,7 @@ const OUTCOME_LABEL = { safe: 'Safe stop', close: 'Close call!', crash: 'CRASH!'
 /** A trial just resolved: logging + feedback. Nothing here affects timing or classification. */
 function onResolve(record, { kind, ts }) {
   log.add(phase, record);
+  if (debug) trace.resolutions.push({ phase, ts, trial: record.trial, type: record.type, kind });
   hud.set('trials', String(record.trial));
   if (kind === 'aborted') return;
 
@@ -259,8 +260,10 @@ function eventTime(e) {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyS' && screen === 'title' && practiceEnabled && !e.repeat) {
-    startCountdown(eventTime(e)); // skip practice
+  if (e.code === 'KeyS' && !e.repeat) {
+    // Skip practice: from the instructions, or at any point during the practice itself.
+    const inPractice = phase === 'practice' && (screen === 'practice' || screen === 'ending');
+    if ((screen === 'title' && practiceEnabled) || inPractice) startCountdown(eventTime(e));
     return;
   }
   if (e.code !== 'Space') return;
@@ -307,6 +310,30 @@ if (!practiceEnabled) {
   $('#ready-duration').textContent = text;
 }
 
+// --- debug trace (only with ?debug=1): evidence that every ISI starts from a calm scene ---
+
+const trace = { isiStarts: [], onsets: [], resolutions: [] };
+let tracedIsiStart = null;
+if (debug) window.__pvtTrace = trace;
+
+function traceIsiStart(now) {
+  if (!debug || !machine || machine.state !== 'isi_wait' || machine.isiStart === tracedIsiStart) return;
+  tracedIsiStart = machine.isiStart;
+  trace.isiStarts.push({
+    phase,
+    frame_ts: now,
+    isi_start: machine.isiStart,
+    isi_ms: machine.isi,
+    scene_phase: scene.phase,
+    gap_m: scene.gap,
+    speed_kmh: scene.speed * 3.6,
+    pitch: scene.pitch,
+    shake: scene.shake,
+    lights_on: now < scene.lightsHoldUntil,
+    feedback_text_visible: hud.feedbackUntil !== 0,
+  });
+}
+
 // --- frame loop ---
 
 let lastFrame = performance.now();
@@ -329,6 +356,8 @@ function frame() {
 
   if (screen !== 'summary') {
     if (screen !== 'paused') scene.update(now, dt);
+    hud.tick(now);
+    if (isRunning()) traceIsiStart(now);
     const lit = isRunning() && machine.lightsOn;
     scene.draw(now, lit);
     if (lit && machine.state === 'armed') {
@@ -336,12 +365,14 @@ function frame() {
       const onset = performance.now();
       machine.markOnset(onset);
       scene.stimulusOn(onset);
+      if (debug) {
+        trace.onsets.push({ phase, onset_ts: onset, isi_start: machine.isiStart, isi_ms: machine.isi });
+      }
       if (phase === 'practice') updatePracticeLabel(); // label shows the trial in progress
     }
     if (machine && phase === 'session' && screen !== 'countdown') {
       hud.setTimeRemaining(cfg.durationMs - machine.sessionTime(now));
     }
-    hud.tick(now);
     if (screen === 'ending' && now >= endAt) afterEnding();
   }
 
@@ -358,6 +389,7 @@ function frame() {
         `session ms   ${machine && phase === 'session' ? machine.sessionTime(now).toFixed(0) : '—'}`,
         `isi drawn    ${machine ? machine.isi : '—'}`,
         `isi actual   ${machine && machine.isiActual !== null ? machine.isiActual : '—'}`,
+        `ignored_presses ${machine ? machine.ignoredPresses : '—'}  (during feedback)`,
         `scene        ${scene.phase}  gap ${scene.gap.toFixed(2)} m  ${(scene.speed * 3.6).toFixed(0)} km/h`,
         `onset_ts     ${f(last.onset_ts)}`,
         `response_ts  ${f(last.response_ts)}`,

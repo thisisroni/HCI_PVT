@@ -2,9 +2,15 @@
 // on the performance.now() timebase, so the same code runs under Node for tests.
 //
 //   isi_wait --(ISI deadline passed)--> armed --(first lit frame drawn: markOnset)--> stimulus
-//   stimulus --press--> resolved (valid / lapse / anticipation)   --> isi_wait
-//   stimulus --timeout--> resolved (lapse, timed_out)              --> isi_wait
-//   isi_wait | armed --press--> false_start_wait                   --> isi_wait (fresh ISI)
+//   stimulus --press--> resolved (valid / lapse / anticipation)   --> feedback
+//   stimulus --timeout--> resolved (lapse, timed_out)              --> feedback
+//   isi_wait | armed --press--> false_start_wait                   --> feedback
+//   feedback --(fixed FEEDBACK_MS)--> isi_wait (fresh random ISI)
+//
+// "feedback" is a fixed pause after every resolution in which the outcome animation and the
+// feedback text play out. The random ISI only starts when it ends, so every ISI begins from the
+// same calm scene and a short ISI no longer overlaps the previous trial's feedback. A press
+// during feedback is ignored: it is not a false start and creates no trial.
 //
 // "armed" means the ISI is over and the brake lights must be drawn on the next frame; the
 // stimulus only exists for the player once that frame is drawn, which is when onset_ts is taken.
@@ -18,10 +24,13 @@ export const DEFAULTS = Object.freeze({
   timeout: 3000, // ms
 });
 
+export const FEEDBACK_MS = 1000; // fixed feedback phase before every ISI
+
 export class TrialMachine {
   /**
    * @param {object} cfg       { durationMs, isiMin, isiMax, timeout } (ms), plus optional
-   *                           trialLimit: finish after that many stimulus trials (practice)
+   *                           trialLimit: finish after that many stimulus trials (practice),
+   *                           feedbackMs: length of the feedback phase (default FEEDBACK_MS)
    * @param {object} [hooks]   { onResolve(record, detail), onDone(), rng() }
    */
   constructor(cfg, hooks = {}) {
@@ -29,6 +38,9 @@ export class TrialMachine {
     this.onResolve = hooks.onResolve || (() => {});
     this.onDone = hooks.onDone || (() => {});
     this.rng = hooks.rng || Math.random;
+    this.feedbackMs = cfg.feedbackMs ?? FEEDBACK_MS;
+    this.feedbackEnd = 0;
+    this.ignoredPresses = 0; // presses during feedback: counted for the debug overlay only
     this.state = 'idle';
     this.records = [];
     this.stimulusTrials = 0; // resolved trials in which the stimulus was shown
@@ -47,6 +59,7 @@ export class TrialMachine {
   start(now) {
     this.records = [];
     this.stimulusTrials = 0;
+    this.ignoredPresses = 0;
     this.sessionStart = now;
     this.pausedTotal = 0;
     this._beginIsi(now);
@@ -66,11 +79,18 @@ export class TrialMachine {
   }
 
   get active() {
-    return this.state === 'isi_wait' || this.state === 'armed' || this.state === 'stimulus';
+    return (
+      this.state === 'feedback' ||
+      this.state === 'isi_wait' ||
+      this.state === 'armed' ||
+      this.state === 'stimulus'
+    );
   }
 
   /** Advance timers. Call once per frame, before drawing. */
   update(now) {
+    // Feedback over: the ISI starts at the exact end of the feedback phase, not at this frame.
+    if (this.state === 'feedback' && now >= this.feedbackEnd) this._next(this.feedbackEnd);
     if (this.state === 'isi_wait') {
       if (this.sessionTime(now) >= this.cfg.durationMs) this._finish(now);
       else if (now - this.isiStart >= this.isi) this.state = 'armed';
@@ -90,7 +110,11 @@ export class TrialMachine {
 
   /** Space keydown at timestamp ts (KeyboardEvent.timeStamp). */
   press(ts) {
-    if (this.state === 'isi_wait' || this.state === 'armed') {
+    // The press may carry a timestamp after the end of feedback that update() hasn't seen yet.
+    if (this.state === 'feedback' && ts >= this.feedbackEnd) this._next(this.feedbackEnd);
+    if (this.state === 'feedback') {
+      this.ignoredPresses += 1; // not a false start, not a trial
+    } else if (this.state === 'isi_wait' || this.state === 'armed') {
       this._falseStartWait(ts);
     } else if (this.state === 'stimulus') {
       const raw = ts - this.onsetTs;
@@ -128,8 +152,7 @@ export class TrialMachine {
   resume(now) {
     if (this.state !== 'paused') return;
     this.pausedTotal += now - this.pauseAt;
-    this.state = 'isi_wait';
-    this._beginIsi(now);
+    this._next(now); // straight to a fresh ISI: the scene was reset to baseline by the pause
   }
 
   // --- internals ---
@@ -187,8 +210,14 @@ export class TrialMachine {
     // A press during the wait never showed a stimulus, so it doesn't use up a practice trial.
     if (fields.type !== TYPES.FS_WAIT) this.stimulusTrials += 1;
     this._record(ts, fields, kind);
+    this.state = 'feedback'; // the next ISI starts only when the feedback phase ends
+    this.feedbackEnd = ts + this.feedbackMs;
+  }
+
+  /** After feedback (or a pause): finish if the trial limit is reached, else start an ISI. */
+  _next(ts) {
     if (this.cfg.trialLimit && this.stimulusTrials >= this.cfg.trialLimit) this._finish(ts);
-    else this._beginIsi(ts); // next ISI starts the moment this trial resolves
+    else this._beginIsi(ts);
   }
 
   _finish(now) {

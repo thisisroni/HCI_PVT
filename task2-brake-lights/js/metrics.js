@@ -91,3 +91,32 @@ export function computeMetrics(records) {
     medianRt: percentile(R, 0.5),
   };
 }
+
+export const ISI_BINS = Object.freeze([
+  [1000, 1500],
+  [1500, 2000],
+  [2000, 2500],
+  [2500, 3000],
+]);
+
+/**
+ * Diagnostic only (not one of the 7 metrics): RT by drawn ISI, to check that reaction time
+ * does not depend on how long the wait was. Responded trials only (valid + lapses). Bins are
+ * half-open, [lo, hi), except the last, which includes 3000.
+ */
+export function isiBinDiagnostics(records) {
+  const responded = records.filter((r) => r.type === TYPES.VALID || r.type === TYPES.LAPSE);
+  return ISI_BINS.map(([lo, hi], i) => {
+    const last = i === ISI_BINS.length - 1;
+    const rts = responded
+      .filter((r) => r.isi_ms >= lo && (last ? r.isi_ms <= hi : r.isi_ms < hi))
+      .map((r) => r.rt_ms);
+    return {
+      bin: `[${lo},${hi}${last ? ']' : ')'}`,
+      n: rts.length,
+      mean_rt_ms: mean(rts),
+      median_rt_ms: percentile(rts, 0.5),
+      lapses: rts.filter((rt) => rt >= LAPSE_MS).length,
+    };
+  });
+}
